@@ -68,14 +68,6 @@ describe("searchSkills tool", () => {
 		}
 	});
 
-	it("scopes to a route namespace like searchTools", async () => {
-		const tool = primed().tools.get("searchSkills")!;
-		const names = async (params: unknown) => ((await tool.execute("id", params)).structuredContent as { name: string }[]).map((match) => match.name);
-		assert.deepEqual(await names({ query: "alpha bravo" }), ["top-skill", "child-skill"]);
-		for (const namespace of ["route-x", "route_x", "x"]) assert.deepEqual(await names({ query: "alpha bravo", namespace }), ["child-skill"]);
-		assert.deepEqual(await names({ query: "alpha", namespace: "route-y" }), []);
-		assert.deepEqual(await names({ query: "alpha bravo", namespace: "" }), ["top-skill", "child-skill"]);
-	});
 
 	it("reports search failures as errors with empty structured content", async () => {
 		const { handlers, tools } = fakePi(false);
@@ -100,7 +92,7 @@ describe("skill_search tool", () => {
 
 	it("returns the text report without structured content", async () => {
 		const tool = primed().tools.get("skill_search")!;
-		const result = await tool.execute("id", { query: "bravo", namespace: "route-y" });
+		const result = await tool.execute("id", { query: "bravo" });
 		assert(result.content[0].text.includes(" - child-skill [route-x] "));
 		assert.equal(result.structuredContent, undefined);
 		assert.equal(result.isError, undefined);

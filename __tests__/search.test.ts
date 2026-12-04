@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
-import { buildCorpus, inNamespace, parseRoutes } from "../src/corpus.ts";
+import { buildCorpus, parseRoutes } from "../src/corpus.ts";
 import { formatSearchReport, parseLimit, toMatches } from "../src/report.ts";
 import { createSkillSearch } from "../src/search.ts";
 
@@ -31,14 +31,6 @@ describe("buildCorpus", () => {
 	});
 });
 
-describe("inNamespace", () => {
-	it("matches a route by name, identifier, or key", () => {
-		const skill = { name: "a", description: "A.", filePath: "/a/SKILL.md", where: "route-ops", routes: ["route-ops"] };
-		for (const namespace of ["route-ops", "route_ops", "ops"]) assert(inNamespace(skill, namespace));
-		assert(!inNamespace(skill, "route-dev"));
-		assert(!inNamespace({ ...skill, routes: [] }, "ops"));
-	});
-});
 
 describe("parseRoutes", () => {
 	it("keeps valid routes and children only", () => {

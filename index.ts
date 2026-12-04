@@ -1,6 +1,6 @@
 import { Type } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, Skill, ToolLoadout } from "@earendil-works/pi-coding-agent";
-import { buildCorpus, inNamespace, parseRoutes, ROUTES_CHANNEL } from "./src/corpus.ts";
+import { buildCorpus, parseRoutes, ROUTES_CHANNEL } from "./src/corpus.ts";
 import { DEFAULT_LIMIT, formatSearchReport, parseLimit, toMatches, USAGE } from "./src/report.ts";
 import { createSkillSearch } from "./src/search.ts";
 import type { RouteEntry, SkillMatch } from "./src/types.ts";
@@ -37,20 +37,18 @@ export default function skillSearchExtension(pi: ExtensionAPI): void {
 		return {};
 	});
 
-	const run = (skills: Skill[], query: string, limit: unknown, namespace: unknown): Outcome => {
+	const run = (skills: Skill[], query: string, limit: unknown): Outcome => {
 		try {
-			const corpus = buildCorpus(skills, routes);
-			const scoped = typeof namespace === "string" && namespace ? corpus.filter((skill) => inNamespace(skill, namespace)) : corpus;
-			const result = search(scoped, query, parseLimit(limit));
+			const result = search(buildCorpus(skills, routes), query, parseLimit(limit));
 			return { text: formatSearchReport(query, result), matches: toMatches(result) };
 		} catch (error) {
 			return { text: `Skill search failed: ${error instanceof Error ? error.message : String(error)}`, matches: [], failed: true };
 		}
 	};
 	const runTool = (params: unknown) => {
-		const { query, limit, namespace } = params as { query?: unknown; limit?: unknown; namespace?: unknown };
+		const { query, limit } = params as { query?: unknown; limit?: unknown };
 		const text = typeof query === "string" ? query.trim() : "";
-		const outcome: Outcome = text ? run(promptSkills, text, limit, namespace) : { text: NO_MATCHES, matches: [] };
+		const outcome: Outcome = text ? run(promptSkills, text, limit) : { text: NO_MATCHES, matches: [] };
 		return { content: [{ type: "text" as const, text: outcome.text }], details: undefined, structuredContent: outcome.matches, ...(outcome.failed ? { isError: true } : {}) };
 	};
 
@@ -58,7 +56,7 @@ export default function skillSearchExtension(pi: ExtensionAPI): void {
 		description: "Search skill names, descriptions, and bodies, including routed skills: <query>",
 		handler: async (args, ctx) => {
 			const query = args.trim();
-			const text = query ? run(ctx.getSystemPromptOptions().skills ?? [], query, undefined, undefined).text : USAGE;
+			const text = query ? run(ctx.getSystemPromptOptions().skills ?? [], query, undefined).text : USAGE;
 			if (ctx.hasUI) ctx.ui.notify(text, "info");
 			else console.log(text);
 		},
@@ -74,22 +72,17 @@ export default function skillSearchExtension(pi: ExtensionAPI): void {
 		prepareLoadout: (loadout: ToolLoadout) =>
 			(loadout.declared.some((tool) => tool.name === TOOL_SEARCH) ? undefined : { hiddenDeclarations: [MODEL_TOOL_NAME] }),
 		async execute(_id, params) {
-			const { query, limit } = params as { query?: unknown; limit?: unknown };
-			const { content, details, isError } = runTool({ query, limit });
+			const { content, details, isError } = runTool(params);
 			return { content, details, ...(isError ? { isError } : {}) };
 		},
 	});
 
-	// Like searchTools(query, { limit?, namespace? }): codemode exposure, so only scripts call it. Tools take one object, so the query moves into it.
+	// Like searchTools(): codemode exposure, so only scripts call it. Tools take one object, so the query moves into it.
 	pi.registerTool({
 		name: SCRIPT_TOOL_NAME,
 		label: "Search Skills",
 		description: "Read-only. Rank skills by relevance to a query, like searchTools() for tools. Full-text search over skill names, descriptions, and SKILL.md bodies, including skills hidden behind pi-skill-router routes. Read a match's filePath to load it.",
-		parameters: Type.Object({
-			query: queryField,
-			limit: limitField,
-			namespace: Type.Optional(Type.String({ description: "Only skills behind this pi-skill-router route, such as route-aws or aws" })),
-		}),
+		parameters: Type.Object({ query: queryField, limit: limitField }),
 		outputSchema: Type.Array(matchSchema),
 		exposure: "codemode",
 		async execute(_id, params) {

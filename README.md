@@ -24,26 +24,23 @@ what `searchSkills` is to codemode's `searchTools()`.
 | --- | --- | --- | --- | --- |
 | `/skill-search <query>` | command | user | query text | text report |
 | `skill_search` | `model-only` | model, while `tool_search` is declared | `{ query, limit? }` | text report |
-| `searchSkills` | `codemode` | codemode scripts | `{ query, limit?, namespace? }` | match array |
+| `searchSkills` | `codemode` | codemode scripts | `{ query, limit? }` | match array |
 
 `skill_search` follows `tool_search`: the model sees it only while
 `tool_search` is declared, so it appears in the same sessions as Pi's
 deferred-tool search. To use it, enable `tool_search` (see Pi's
 [tool docs](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md#tools)).
 
-`searchSkills` follows `searchTools(query, { limit?, namespace? })`. The model
+`searchSkills` follows `searchTools(query, { limit? })`. The model
 never sees it declared; codemode lists it for scripts. Tools take one argument
 object, so the query moves into it:
 
 ```js
-const matches = await tools.searchSkills({ query: "invoice retry", limit: 3, namespace: "route-billing" });
+const matches = await tools.searchSkills({ query: "invoice retry", limit: 3 });
 // [{ name, description, filePath, routes, snippet? }, ...]
 ```
 
 - `limit` defaults to 8, as in `tool_search` and `searchTools`.
-- `namespace` keeps only skills behind that pi-skill-router route. It accepts
-  the route name (`route-billing`), its script identifier (`route_billing`), or
-  its key (`billing`).
 - An empty query returns no matches. A failed search returns an error; for
   `searchSkills` it also carries an empty array.
 
