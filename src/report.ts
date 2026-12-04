@@ -1,7 +1,7 @@
-import type { SearchHit, SearchResult } from "./types.ts";
+import type { SearchHit, SearchResult, SkillMatch } from "./types.ts";
 
-export const DEFAULT_LIMIT = 10;
-export const MAX_LIMIT = 50;
+// Same default as the built-in searchTools().
+export const DEFAULT_LIMIT = 8;
 const DESCRIPTION_LIMIT = 160;
 
 export const USAGE = "Usage: /skill-search <query>; matches skill names, descriptions, and SKILL.md bodies, including routed skills.";
@@ -13,7 +13,11 @@ export function formatSearchReport(query: string, result: SearchResult): string 
 }
 
 export function parseLimit(value: unknown): number {
-	return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? Math.min(value, MAX_LIMIT) : DEFAULT_LIMIT;
+	return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : DEFAULT_LIMIT;
+}
+
+export function toMatches(result: SearchResult): SkillMatch[] {
+	return result.hits.map(({ name, description, filePath, routes, snippet }) => ({ name, description, filePath, routes, ...(snippet ? { snippet } : {}) }));
 }
 
 function formatHit(hit: SearchHit): string[] {

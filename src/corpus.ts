@@ -21,7 +21,13 @@ export function buildCorpus(prompt: PromptSkill[], routes: RouteEntry[]): Locate
 		}
 	}
 	const routeNames = new Set(routes.map((route) => route.name));
-	return [...byPath.values()].map((skill) => ({ ...skill, where: location(skill, owners, routeNames) }));
+	return [...byPath.values()].map((skill) => ({ ...skill, where: location(skill, owners, routeNames), routes: owners.get(skill.filePath) ?? [] }));
+}
+
+// Matches a route by name, as a script identifier, or without its `route-` prefix: `route-aws`, `route_aws`, `aws`.
+export function inNamespace(skill: LocatedSkill, namespace: string): boolean {
+	const wanted = identifier(namespace);
+	return skill.routes.some((route) => [route, route.replace(/^route-/, "")].some((name) => identifier(name) === wanted));
 }
 
 export function parseRoutes(data: unknown): RouteEntry[] {
@@ -40,6 +46,10 @@ function location(skill: SkillEntry, owners: Map<string, string[]>, routeNames: 
 function isSkillEntry(value: unknown): value is SkillEntry {
 	const entry = value as Partial<SkillEntry> | undefined;
 	return typeof entry?.name === "string" && typeof entry.description === "string" && typeof entry.filePath === "string";
+}
+
+function identifier(name: string): string {
+	return name.replace(/[^A-Za-z0-9_$]/g, "_");
 }
 
 function canonical(filePath: string): string {

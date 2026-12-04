@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
-import { buildCorpus, parseRoutes } from "../src/corpus.ts";
-import { formatSearchReport, parseLimit } from "../src/report.ts";
+import { buildCorpus, inNamespace, parseRoutes } from "../src/corpus.ts";
+import { formatSearchReport, parseLimit, toMatches } from "../src/report.ts";
 import { createSkillSearch } from "../src/search.ts";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "pi-skill-search.")));
@@ -25,9 +25,18 @@ describe("buildCorpus", () => {
 			top, { ...top }, { name: "route-ops", description: "Route.", filePath: "/missing/route-ops/SKILL.md" },
 			{ name: "hidden", description: "Manual.", filePath: "/missing/hidden/SKILL.md", disableModelInvocation: true },
 		], [{ name: "route-ops", children: [child] }, { name: "route-two", children: [child] }]);
-		assert.deepEqual(corpus.map(({ name, where }) => [name, where]), [
-			["top-skill", "top-level"], ["route-ops", "route"], ["child-skill", "route-ops, route-two"],
+		assert.deepEqual(corpus.map(({ name, where, routes }) => [name, where, routes]), [
+			["top-skill", "top-level", []], ["route-ops", "route", []], ["child-skill", "route-ops, route-two", ["route-ops", "route-two"]],
 		]);
+	});
+});
+
+describe("inNamespace", () => {
+	it("matches a route by name, identifier, or key", () => {
+		const skill = { name: "a", description: "A.", filePath: "/a/SKILL.md", where: "route-ops", routes: ["route-ops"] };
+		for (const namespace of ["route-ops", "route_ops", "ops"]) assert(inNamespace(skill, namespace));
+		assert(!inNamespace(skill, "route-dev"));
+		assert(!inNamespace({ ...skill, routes: [] }, "ops"));
 	});
 });
 
@@ -71,7 +80,7 @@ describe("createSkillSearch", () => {
 
 	it("indexes a skill whose SKILL.md cannot be read", () => {
 		mkdirSync(join(scratch, "dir-skill", "SKILL.md"), { recursive: true });
-		const result = createSkillSearch()([{ name: "dir-skill", description: "Odd.", filePath: join(scratch, "dir-skill", "SKILL.md"), where: "top-level" }], "odd", 10);
+		const result = createSkillSearch()([{ name: "dir-skill", description: "Odd.", filePath: join(scratch, "dir-skill", "SKILL.md"), where: "top-level", routes: [] }], "odd", 10);
 		assert.deepEqual(result.hits.map((hit) => [hit.name, hit.snippet]), [["dir-skill", undefined]]);
 	});
 
@@ -87,7 +96,7 @@ describe("createSkillSearch", () => {
 
 describe("formatSearchReport", () => {
 	it("formats hits, truncates descriptions, and reports no matches", () => {
-		const hit = { name: "a", description: `long\n${"y".repeat(200)}`, filePath: "/a/SKILL.md", where: "route-x", score: 1, snippet: "…body…" };
+		const hit = { name: "a", description: `long\n${"y".repeat(200)}`, filePath: "/a/SKILL.md", where: "route-x", routes: ["route-x"], score: 1, snippet: "…body…" };
 		assert.equal(formatSearchReport("q", { total: 3, hits: [hit] }), [
 			"[pi-skill-search]", "", 'Query: "q" (1 of 3 matches)', "",
 			" - a [route-x] /a/SKILL.md", `   long ${"y".repeat(154)}…`, "   body: …body…",
@@ -96,10 +105,18 @@ describe("formatSearchReport", () => {
 	});
 
 	it("parses limits", () => {
-		assert.equal(parseLimit(undefined), 10);
-		assert.equal(parseLimit(0), 10);
-		assert.equal(parseLimit(1.5), 10);
+		assert.equal(parseLimit(undefined), 8);
+		assert.equal(parseLimit(0), 8);
+		assert.equal(parseLimit(1.5), 8);
 		assert.equal(parseLimit(3), 3);
-		assert.equal(parseLimit(500), 50);
+		assert.equal(parseLimit(500), 500);
+	});
+
+	it("maps hits to structured matches", () => {
+		const hit = { name: "a", description: "A.", filePath: "/a/SKILL.md", where: "top-level", routes: [], score: 1 };
+		assert.deepEqual(toMatches({ total: 2, hits: [hit, { ...hit, name: "b", snippet: "…b…" }] }), [
+			{ name: "a", description: "A.", filePath: "/a/SKILL.md", routes: [] },
+			{ name: "b", description: "A.", filePath: "/a/SKILL.md", routes: [], snippet: "…b…" },
+		]);
 	});
 });
